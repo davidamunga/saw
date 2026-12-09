@@ -564,3 +564,37 @@ func TestCrashEvent(t *testing.T) {
 		t.Errorf("got %q", e.Message)
 	}
 }
+
+// A project with tie.json and no saw.json: --app takes tie's app names, and saw follows the
+// debug build when that is the one installed.
+func TestStreamTieApp(t *testing.T) {
+	dir := t.TempDir()
+	tie := `{"version": 1, "apps": {"notes": {"android": {"id": "com.example.app", "path": "android",
+		"buildTypes": {"debug": {"idSuffix": ".debug"}, "release": {}}}}}}`
+	if err := os.WriteFile(filepath.Join(dir, "tie.json"), []byte(tie), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	logcat := fixture(t, "android-logcat.txt")
+	t.Chdir(dir)
+	runtest.Install(t,
+		runtest.Rule{Cmd: "adb devices -l", Stdout: "List of devices attached\nS1 device model:Pixel_8\n"},
+		runtest.Rule{Cmd: "adb -s S1 shell getprop", Stdout: "14\n"},
+		runtest.Rule{Cmd: "adb -s S1 shell pm list packages com.example.app.debug", Stdout: "package:com.example.app.debug\n"},
+		runtest.Rule{Cmd: "adb -s S1 shell pm list packages com.example.app", Stdout: "package:com.example.app.debug\n"},
+		runtest.Rule{Cmd: "adb -s S1 shell pm list packages -U com.example.app.debug", Stdout: "package:com.example.app.debug uid:10710\n"},
+		runtest.Rule{Cmd: "adb -s S1 logcat", Stdout: logcat},
+	)
+	out, errOut, err := saw(t, "", "stream", "--app", "notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(out, "\n"); n != 23 {
+		t.Errorf("want 23 lines, got %d:\n%s", n, out)
+	}
+	if !strings.Contains(errOut, "saw: following com.example.app.debug, the debug build of notes on Pixel 8") {
+		t.Errorf("got stderr %q", errOut)
+	}
+	if _, _, err := saw(t, "", "stream", "--app", "nope"); err == nil || !strings.Contains(err.Error(), "tie.json") {
+		t.Errorf("unknown app should name tie.json: %v", err)
+	}
+}

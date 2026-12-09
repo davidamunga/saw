@@ -62,7 +62,8 @@ saw net --app com.example.app --device all                   # requests from eve
 saw crashes --app com.example.app                            # crash reports, newest first
 ```
 
-`--app` takes an Android package name or iOS bundle id, or a short name from [`saw.json`](#sawjson).
+`--app` takes an Android package name or iOS bundle id, or a short name from [`saw.json`](#sawjson)
+(or tie's `tie.json`).
 With no `--device`, saw uses the only running device; with several, it asks which one (or pass
 `--device all`).
 
@@ -327,6 +328,13 @@ repo root; saw finds the nearest one above the working directory, and `--config`
 With `scopes` set, `saw stream` shows only those scopes by default: the logcat tags `android.tag`
 builds, and Logger lines in the app's subsystem on iOS. `--all` shows everything. With one app
 listed, `--app` can be left out. A misspelled key or scope is an error, not silently ignored.
+
+In a repository that uses [tie](https://github.com/davidamunga/tie), saw reads app names from the
+nearest `tie.json` when `saw.json` lists no apps, so `saw stream --app notes` works with no
+`saw.json` (one with only `scopes` still applies). When a build type or configuration adds an id
+suffix, saw follows the build installed on each device: the plain id when it is there, else the
+one suffixed build, such as `com.example.notes.debug`. If several builds are installed, it asks for
+`--app <id>` instead of guessing.
 
 ## Commands
 

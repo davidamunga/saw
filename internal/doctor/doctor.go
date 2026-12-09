@@ -13,6 +13,7 @@ import (
 	"github.com/davidamunga/saw/internal/config"
 	"github.com/davidamunga/saw/internal/device"
 	"github.com/davidamunga/saw/internal/run"
+	"github.com/davidamunga/saw/internal/source"
 )
 
 type Status int
@@ -128,20 +129,37 @@ func Checks(ctx context.Context, cfg *config.Config) []Check {
 
 	// The configured apps on each ready device
 	for _, app := range cfg.Apps {
+		for _, d := range append(append(append([]device.Device{}, androidDevs...), sims...), iosDevs...) {
+			builds := app.AndroidBuilds
+			if d.Platform == "ios" {
+				builds = app.IOSBuilds
+			}
+			if len(builds) > 0 { // from tie.json: say which build saw would follow
+				_, build, err := source.PickBuild(ctx, d, app)
+				switch {
+				case err != nil:
+					add(Warn, "app "+app.Name, err.Error(), "")
+				case build != "":
+					add(OK, "app "+app.Name, build+" build installed on "+d.Name, "")
+				default:
+					add(OK, "app "+app.Name, "installed on "+d.Name, "")
+				}
+			}
+		}
 		for _, d := range androidDevs {
-			if app.Android != "" {
+			if app.Android != "" && len(app.AndroidBuilds) == 0 {
 				out, _ := run.Output(ctx, "adb", "-s", d.ID, "shell", "pm", "list", "packages", app.Android)
 				installed(add, app, d, hasLine(out, "package:"+app.Android))
 			}
 		}
 		for _, d := range sims {
-			if app.IOS != "" {
+			if app.IOS != "" && len(app.IOSBuilds) == 0 {
 				_, err := run.Output(ctx, "xcrun", "simctl", "get_app_container", d.ID, app.IOS)
 				installed(add, app, d, err == nil)
 			}
 		}
 		for _, d := range iosDevs {
-			if app.IOS != "" {
+			if app.IOS != "" && len(app.IOSBuilds) == 0 {
 				out, _ := run.Output(ctx, "pymobiledevice3", "apps", "query", "--udid", d.ID, app.IOS)
 				installed(add, app, d, strings.Contains(out, `"CFBundleExecutable"`))
 			}

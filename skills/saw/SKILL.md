@@ -19,7 +19,8 @@ fails because a tool or device is missing.
 - **Look back instead of waiting.** After reproducing a problem, `--since 2m` reads what already
   happened. This works on Android and iOS simulators, not iPhones (live only), and on iOS only
   info level and above is kept.
-- Pass `--app <package or bundle id>` unless the project has a `saw.json` with one app in it.
+- Pass `--app <package or bundle id>` unless the project has a `saw.json` or `tie.json` with one app
+  in it; an app name from either file works too.
 - Prefer `--json` when parsing output; one object per line.
 
 ## Commands

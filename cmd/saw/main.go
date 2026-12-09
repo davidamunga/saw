@@ -264,6 +264,7 @@ func streamCmd(ctx context.Context, args []string) error {
 			printer.Print(e)
 		})
 	}
+	builds := &buildPicker{}
 	return w.run(ctx, app.Name, func(ctx context.Context, dev device.Device, since time.Time) error {
 		// Crash reports show up in the stream too, since the app's own log misses native
 		// crashes, ANRs and iOS crashes. After a reconnect, since is when the device went away.
@@ -273,6 +274,11 @@ func streamCmd(ctx context.Context, args []string) error {
 		start := since
 		if start.IsZero() {
 			start = now()
+		}
+		app, err := builds.pick(ctx, dev, app)
+		if err != nil {
+			close(done)
+			return err
 		}
 		go func() {
 			defer close(done)
@@ -320,6 +326,34 @@ func loadApp(cfgPath, appName, platform string) (*config.Config, config.App, err
 		return nil, config.App{}, usageError{err}
 	}
 	return cfg, app, nil
+}
+
+// buildPicker picks which build of the app to follow on each device (see source.PickBuild) and
+// says so, once per device, when it isn't the plain id.
+type buildPicker struct {
+	mu   sync.Mutex
+	said map[string]bool
+}
+
+func (b *buildPicker) pick(ctx context.Context, dev device.Device, app config.App) (config.App, error) {
+	picked, build, err := source.PickBuild(ctx, dev, app)
+	if err != nil || build == "" {
+		return picked, err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.said[dev.ID] {
+		if b.said == nil {
+			b.said = map[string]bool{}
+		}
+		b.said[dev.ID] = true
+		id := picked.Android
+		if dev.Platform == "ios" {
+			id = picked.IOS
+		}
+		fmt.Fprintf(stderr, "saw: following %s, the %s build of %s on %s\n", id, build, app.Name, dev.Name)
+	}
+	return picked, nil
 }
 
 // pickDevice finds the device to use, asking when several fit and stdin is a terminal.
@@ -394,7 +428,12 @@ func netCmd(ctx context.Context, args []string) error {
 			}
 		})
 	}
+	builds := &buildPicker{}
 	err = w.run(ctx, app.Name+" network", func(ctx context.Context, dev device.Device, since time.Time) error {
+		app, err := builds.pick(ctx, dev, app)
+		if err != nil {
+			return err
+		}
 		return source.StreamNet(ctx, source.Spec{
 			Device: dev, App: app, Subsystem: cfg.Subsystem(app), Since: since,
 			OnStart: w.onStart(app.Name+" network", dev), OnLive: w.onLive(dev),
@@ -825,8 +864,13 @@ func crashesCmd(ctx context.Context, args []string) error {
 
 	var reports []crash.Report
 	failed := 0
+	builds := &buildPicker{}
 	for _, d := range devs {
-		rs, err := crash.List(ctx, d, app)
+		app, err := builds.pick(ctx, d, app)
+		var rs []crash.Report
+		if err == nil {
+			rs, err = crash.List(ctx, d, app)
+		}
 		if err != nil {
 			if len(devs) == 1 {
 				return err

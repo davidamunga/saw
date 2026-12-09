@@ -68,7 +68,7 @@ func Stream(ctx context.Context, s Spec, emit func(event.Event)) error {
 
 func (s Spec) checkIOS() error {
 	if s.App.IOS == "" {
-		return fmt.Errorf("app %q has no ios bundle id in saw.json", s.App.Name)
+		return fmt.Errorf("app %q has no ios bundle id", s.App.Name)
 	}
 	if !s.Since.IsZero() && s.Device.Kind != "simulator" {
 		return fmt.Errorf("--since isn't available on %s: iPhones and iPads only stream live logs", s.Device.Name)

@@ -65,7 +65,7 @@ var dropboxTags = []struct{ tag, kind string }{
 
 func android(ctx context.Context, dev device.Device, app config.App) ([]Report, error) {
 	if app.Android == "" {
-		return nil, fmt.Errorf("app %q has no android package in saw.json", app.Name)
+		return nil, fmt.Errorf("app %q has no android package", app.Name)
 	}
 	var reports []Report
 	for _, t := range dropboxTags {
@@ -227,7 +227,7 @@ var reportDirs = func() []string {
 
 func simulator(dev device.Device, app config.App) ([]Report, error) {
 	if app.IOS == "" {
-		return nil, fmt.Errorf("app %q has no ios bundle id in saw.json", app.Name)
+		return nil, fmt.Errorf("app %q has no ios bundle id", app.Name)
 	}
 	var reports []Report
 	for _, dir := range reportDirs() {
