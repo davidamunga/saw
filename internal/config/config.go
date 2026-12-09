@@ -1,4 +1,5 @@
-// Package config reads saw.json, the one file that ties saw to a project.
+// Package config reads saw.json, the one file that ties saw to a project, and, when saw.json lists
+// no apps, the apps in tie.json.
 package config
 
 import (
@@ -17,6 +18,7 @@ const FileName = "saw.json"
 
 type Config struct {
 	Path     string         `json:"-"`
+	AppsFrom string         `json:"-"` // the file the apps came from: saw.json or tie.json
 	Apps     map[string]App `json:"apps"`
 	ScopeSet []string       `json:"scopes"`
 	Android  struct {
@@ -34,12 +36,25 @@ type App struct {
 	Android string `json:"android"` // package name
 	IOS     string `json:"ios"`     // bundle id
 	Process string `json:"process"` // iOS executable; looked up on the device when empty
+
+	// The other builds of the app, from tie.json: one per Xcode configuration or Gradle build
+	// type with an id suffix, e.g. {Debug com.example.notes.debug}.
+	AndroidBuilds []Build `json:"-"`
+	IOSBuilds     []Build `json:"-"`
+}
+
+// Build is one build of an app with its own id.
+type Build struct {
+	Name string // Xcode configuration or Gradle build type
+	ID   string
 }
 
 // Find walks up from dir to the nearest saw.json. It returns "" when there is none.
-func Find(dir string) string {
+func Find(dir string) string { return findFile(dir, FileName) }
+
+func findFile(dir, name string) string {
 	for {
-		p := filepath.Join(dir, FileName)
+		p := filepath.Join(dir, name)
 		if _, err := os.Stat(p); err == nil {
 			return p
 		}
@@ -54,8 +69,27 @@ func Find(dir string) string {
 // Load reads path, or finds saw.json from the working directory when path is empty.
 // No file is fine: `saw` then works from --app ids alone.
 func Load(path string) (*Config, error) {
+	wd, _ := os.Getwd()
+	c, err := loadSaw(path, wd)
+	if err != nil {
+		return nil, err
+	}
+	if len(c.Apps) > 0 {
+		c.AppsFrom = c.Path
+		return c, nil
+	}
+	// saw.json lists no apps: take them from tie.json, which keeps the same ids for tie.
+	if tie := findFile(wd, TieFileName); tie != "" {
+		if c.Apps, err = loadTie(tie); err != nil {
+			return nil, err
+		}
+		c.AppsFrom = tie
+	}
+	return c, nil
+}
+
+func loadSaw(path, wd string) (*Config, error) {
 	if path == "" {
-		wd, _ := os.Getwd()
 		path = Find(wd)
 		if path == "" {
 			return &Config{}, nil
@@ -99,7 +133,7 @@ func (c *Config) App(name string) (App, error) {
 		case 1:
 			return c.Apps[c.appNames()[0]], nil
 		case 0:
-			return App{}, errors.New("pass --app <package or bundle id> (no saw.json found)")
+			return App{}, errors.New("pass --app <package or bundle id> (no saw.json or tie.json found)")
 		default:
 			return App{}, fmt.Errorf("pass --app (one of: %s)", strings.Join(c.appNames(), ", "))
 		}
@@ -113,7 +147,11 @@ func (c *Config) App(name string) (App, error) {
 	if len(c.Apps) == 0 {
 		return App{}, fmt.Errorf("unknown app %q: pass a package or bundle id, or add it to saw.json", name)
 	}
-	return App{}, fmt.Errorf("unknown app %q (one of: %s)", name, strings.Join(c.appNames(), ", "))
+	in := ""
+	if c.AppsFrom != "" {
+		in = " in " + filepath.Base(c.AppsFrom)
+	}
+	return App{}, fmt.Errorf("unknown app %q%s (one of: %s)", name, in, strings.Join(c.appNames(), ", "))
 }
 
 // Scopes resolves --scope. With none chosen, every configured scope and chosen=false.

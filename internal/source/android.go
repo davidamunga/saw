@@ -16,7 +16,7 @@ import (
 // or crashing, and it keeps out other processes' lines that share a tag (AndroidRuntime, say).
 func streamAndroid(ctx context.Context, s Spec, emit func(event.Event)) error {
 	if s.App.Android == "" {
-		return fmt.Errorf("app %q has no android package in saw.json", s.App.Name)
+		return fmt.Errorf("app %q has no android package", s.App.Name)
 	}
 	serial := s.Device.ID
 	uid, err := packageUID(ctx, serial, s.App.Android)

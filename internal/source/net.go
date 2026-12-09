@@ -349,7 +349,7 @@ func httpRequest(d []byte) (method, host, path string, ok bool) {
 // OkHttp's --> and <--) are shown, since Android gives no other view of requests.
 func netAndroid(ctx context.Context, s Spec, emit func(event.Net)) error {
 	if s.App.Android == "" {
-		return fmt.Errorf("app %q has no android package in saw.json", s.App.Name)
+		return fmt.Errorf("app %q has no android package", s.App.Name)
 	}
 	serial := s.Device.ID
 	uid, err := packageUID(ctx, serial, s.App.Android)
